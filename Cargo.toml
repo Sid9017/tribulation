@@ -1,0 +1,19 @@
+[package]
+name = "tribulation"
+version = "0.1.1"
+edition = "2021"
+rust-version = "1.88"
+publish = false
+
+[features]
+gizlet-os = ["raylib-sys/nobuild", "dep:libc"]
+
+[dependencies]
+raylib-sys = "6.0"
+
+[target.'cfg(target_os = "linux")'.dependencies]
+libc = { version = "0.2", optional = true }
+
+[profile.release]
+lto = "thin"
+strip = true

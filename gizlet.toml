@@ -1,0 +1,22 @@
+id = "io.gizlet.tribulation"
+version = "0.1.1"
+name = "Tribulation"
+kind = "app"
+category = "game"
+subcategories = ["arcade"]
+description = "Explore an abandoned mountain temple in a 3D handheld demo."
+color = "#665144"
+license = "MIT"
+runtime = 1
+icon = "assets/icon.png"
+
+[names]
+zh-CN = "天劫"
+
+[descriptions]
+zh-CN = "在掌机上探索一座荒废的修仙山门。"
+
+[[packages]]
+target = "aarch64-unknown-linux-gnu"
+tier = "lite"
+entry = "bin/tribulation"
