@@ -1,0 +1,228 @@
+{
+  "title": "天劫 三宗男女角色设计",
+  "created": "2026-12-02",
+  "revision": 2,
+  "status": "静态外观设计初稿",
+  "method": "built-in image_gen",
+  "interpretation": "正常成人比例的游戏俯视角 Sprite，以及六种不同战斗姿势的大立绘",
+  "counts": {
+    "classes": 3,
+    "sexes": 2,
+    "sizes": 2,
+    "images": 12
+  },
+  "classes": [
+    {
+      "id": "sword",
+      "name": "剑宗",
+      "english": "SWORD SECT",
+      "role": "近身剑技与位移",
+      "shape": "修长的三角轮廓",
+      "colors": "霜白、青灰、暗朱红",
+      "traits": [
+        "高束黑发",
+        "短外袍与分叉衣摆",
+        "单手直剑",
+        "窄身与收紧的腰线"
+      ],
+      "summary": "高束发、白灰衣袍与朱红腰带",
+      "palette": [
+        "#e5e3db",
+        "#566176",
+        "#914b42"
+      ],
+      "poses": {
+        "male": "踏步突刺",
+        "female": "回身斜斩"
+      }
+    },
+    {
+      "id": "might",
+      "name": "力宗",
+      "english": "MIGHT SECT",
+      "role": "近战重击与承伤",
+      "shape": "宽肩方形轮廓",
+      "colors": "赭红、炭黑、暗铜",
+      "traits": [
+        "短发与额带",
+        "裸露前臂与宽肩",
+        "石纹金属拳甲",
+        "低重心宽站姿"
+      ],
+      "summary": "赤色额带、宽肩与双拳甲",
+      "palette": [
+        "#a55c40",
+        "#373136",
+        "#8a7151"
+      ],
+      "poses": {
+        "male": "沉肩蓄拳",
+        "female": "进步崩拳"
+      }
+    },
+    {
+      "id": "qi",
+      "name": "气宗",
+      "english": "QI SECT",
+      "role": "中远程御气与控场",
+      "shape": "舒展的圆形轮廓",
+      "colors": "青玉、米白、旧金",
+      "traits": [
+        "低束长发与玉簪",
+        "宽袖长袍",
+        "单枚御气玉环",
+        "疏朗的袖口与气流"
+      ],
+      "summary": "低束长发、宽袖与御气玉环",
+      "palette": [
+        "#9ba98a",
+        "#e7e1cf",
+        "#b59a66"
+      ],
+      "poses": {
+        "male": "双掌行气",
+        "female": "旋身结印"
+      }
+    }
+  ],
+  "assets": [
+    {
+      "id": "sword",
+      "sex": "male",
+      "type": "large",
+      "path": "assets/sword-male-portrait.png",
+      "width": 1536,
+      "height": 1024,
+      "alpha": true,
+      "sha256": "b03cfa50b8ed9a8e76319bb7367cc0a6e7f06802409f865a6d0935c30e18589a",
+      "pose": "踏步突刺"
+    },
+    {
+      "id": "sword",
+      "sex": "male",
+      "type": "small",
+      "path": "assets/sword-male-sprite.png",
+      "width": 1254,
+      "height": 1254,
+      "alpha": true,
+      "sha256": "ca17f3ed080d76dd429bad4c7a140bedb6f18d46d30cb5ae532764f626b78412",
+      "pose": "正常比例俯视待机"
+    },
+    {
+      "id": "sword",
+      "sex": "female",
+      "type": "large",
+      "path": "assets/sword-female-portrait.png",
+      "width": 1374,
+      "height": 1145,
+      "alpha": true,
+      "sha256": "b5daef8c1d4f880959287eac5d576aaed08641d1b8c827625f2dff039df565e1",
+      "pose": "回身斜斩"
+    },
+    {
+      "id": "sword",
+      "sex": "female",
+      "type": "small",
+      "path": "assets/sword-female-sprite.png",
+      "width": 1254,
+      "height": 1254,
+      "alpha": true,
+      "sha256": "3bf8242ce4d9055e2fca01b4292411cf3457702f6790f20357d2237563a26214",
+      "pose": "正常比例俯视待机"
+    },
+    {
+      "id": "might",
+      "sex": "male",
+      "type": "large",
+      "path": "assets/might-male-portrait.png",
+      "width": 1448,
+      "height": 1086,
+      "alpha": true,
+      "sha256": "6efbab34d3bb5a57a356c802d9c30c642186f8b6eee0169b1b54e9acc97f4ba7",
+      "pose": "沉肩蓄拳"
+    },
+    {
+      "id": "might",
+      "sex": "male",
+      "type": "small",
+      "path": "assets/might-male-sprite.png",
+      "width": 1254,
+      "height": 1254,
+      "alpha": true,
+      "sha256": "977ae3a508f94636b5dcf348b34d931a464f057a24547dd6007ee84cf58029f2",
+      "pose": "正常比例俯视待机"
+    },
+    {
+      "id": "might",
+      "sex": "female",
+      "type": "large",
+      "path": "assets/might-female-portrait.png",
+      "width": 1312,
+      "height": 1199,
+      "alpha": true,
+      "sha256": "de19750ad029e2a05246a6d06fadb87ba43984f171da07d3559340a1abf920b2",
+      "pose": "进步崩拳"
+    },
+    {
+      "id": "might",
+      "sex": "female",
+      "type": "small",
+      "path": "assets/might-female-sprite.png",
+      "width": 1254,
+      "height": 1254,
+      "alpha": true,
+      "sha256": "207c5eea176f9b6f2ae019a51a28bc9c7a04017fff9d60cd91f8c0dcccc930a1",
+      "pose": "正常比例俯视待机"
+    },
+    {
+      "id": "qi",
+      "sex": "male",
+      "type": "large",
+      "path": "assets/qi-male-portrait.png",
+      "width": 1536,
+      "height": 1024,
+      "alpha": true,
+      "sha256": "5862cad14b539005463ff9faf78a03307a2b46e3451ab970cab07e550920250f",
+      "pose": "双掌行气"
+    },
+    {
+      "id": "qi",
+      "sex": "male",
+      "type": "small",
+      "path": "assets/qi-male-sprite.png",
+      "width": 1254,
+      "height": 1254,
+      "alpha": true,
+      "sha256": "5cf09a66b5623baa35d193add32be6263ad3bd7b9bf11f2595c40167c8ae7cdf",
+      "pose": "正常比例俯视待机"
+    },
+    {
+      "id": "qi",
+      "sex": "female",
+      "type": "large",
+      "path": "assets/qi-female-portrait.png",
+      "width": 1312,
+      "height": 1199,
+      "alpha": true,
+      "sha256": "9ed3f4cb33bd73b43af1a5b5a8a725b581f2a3afb6dca8c09d23a6a8b48189ec",
+      "pose": "旋身结印"
+    },
+    {
+      "id": "qi",
+      "sex": "female",
+      "type": "small",
+      "path": "assets/qi-female-sprite.png",
+      "width": 1254,
+      "height": 1254,
+      "alpha": true,
+      "sha256": "52a0bdf3954c86255992c6ab5b2460f7fb780d7ee3f86e0fa2d6873791aff399",
+      "pose": "正常比例俯视待机"
+    }
+  ],
+  "constraints": [
+    "男女共享职业定位与标志武器，通过发式、体态和剪裁区分。",
+    "俯视角色为正常成人比例，约52度俯视镜头；不采用Q版。",
+    "六张大立绘使用不同战斗动作。",
+    "仅为静态角色图，尚未接入现有3D角色模型、动画或多方向Sprite。"
+  ]
+}

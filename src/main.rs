@@ -1,8 +1,11 @@
+mod animation;
+mod character;
 #[cfg(all(target_os = "linux", feature = "gizlet-os"))]
 mod evdev;
 mod game;
 mod input;
 mod mesh;
+mod recording;
 mod scene;
 
 use game::{Player, Point, SPAWN, STEP};
@@ -15,7 +18,7 @@ use std::ffi::CString;
 const DEVICE: bool = cfg!(all(target_os = "linux", feature = "gizlet-os"));
 const WIDTH: f32 = 640.0;
 const HEIGHT: f32 = 480.0;
-const BACKGROUND: Color = rgb(0x424f54);
+const BACKGROUND: Color = rgb(0x11191e);
 
 #[derive(Default)]
 struct Options {
@@ -23,6 +26,8 @@ struct Options {
     seconds: Option<f64>,
     walkthrough: bool,
     lite: bool,
+    review_cycle: bool,
+    record: Option<std::path::PathBuf>,
 }
 
 fn options() -> Result<Option<Options>, String> {
@@ -36,9 +41,23 @@ fn options() -> Result<Option<Options>, String> {
             }
             "--help" => {
                 println!(
-                    "tribulation [--lite] [--walkthrough] [--seconds N] [--screenshot FILE.png]"
+                    "tribulation [--lite] [--walkthrough] [--animation-review] [--record FILE.mp4] [--seconds N] [--screenshot FILE.png]"
                 );
                 return Ok(None);
+            }
+            "--animation-review" => {
+                opts.review_cycle = true;
+                opts.walkthrough = true;
+            }
+            "--record" => {
+                let path = std::path::PathBuf::from(args.next().ok_or("--record needs a path")?);
+                opts.record = Some(if path.is_absolute() {
+                    path
+                } else {
+                    std::env::current_dir()
+                        .map_err(|e| e.to_string())?
+                        .join(path)
+                });
             }
             "--lite" => opts.lite = true,
             "--walkthrough" => opts.walkthrough = true,
@@ -51,13 +70,24 @@ fn options() -> Result<Option<Options>, String> {
                 );
             }
             "--screenshot" => {
+                let input = args.next().ok_or("--screenshot needs a path")?;
+                let path = std::path::PathBuf::from(input);
+                let path = if path.is_absolute() {
+                    path
+                } else {
+                    std::env::current_dir()
+                        .map_err(|e| e.to_string())?
+                        .join(path)
+                };
                 opts.screenshot = Some(
-                    CString::new(args.next().ok_or("--screenshot needs a path")?)
-                        .map_err(|e| e.to_string())?,
+                    CString::new(path.to_string_lossy().as_bytes()).map_err(|e| e.to_string())?,
                 );
             }
             _ => return Err(format!("unknown argument {arg}")),
         }
+    }
+    if opts.review_cycle && opts.seconds.is_none() {
+        opts.seconds = Some(12.0);
     }
     Ok(Some(opts))
 }
@@ -84,9 +114,9 @@ fn run(opts: Options) -> Result<(), String> {
         } else if lite {
             (640, 480)
         } else {
-            (960, 720)
+            (1280, 960)
         };
-        ffi::InitWindow(w, h, c"Tribulation".as_ptr());
+        ffi::InitWindow(w, h, c"Tribulation - Qi Sect / Ashen Shrine".as_ptr());
         if !ffi::IsWindowReady() || ffi::rlGetShaderIdDefault() == 0 {
             return Err("could not open the display".into());
         }
@@ -110,6 +140,21 @@ fn playback(t: f64) -> Point {
         Point::new(0.0, 1.0),
         Point::new(-1.0, 0.0),
     ][direction as usize]
+}
+
+fn review_movement(t: f32) -> Point {
+    if t < 4.8 {
+        let angle = t / 4.8 * std::f32::consts::TAU;
+        Point::new(angle.sin() * 0.72, angle.cos() * 0.72)
+    } else if t < 6.6 {
+        Point::default()
+    } else if t < 8.0 {
+        Point::new(0.45, 0.20)
+    } else if t < 9.5 {
+        Point::new(-0.35, 0.25)
+    } else {
+        Point::default()
+    }
 }
 
 fn make_target(width: i32, height: i32) -> Option<RenderTexture2D> {
@@ -159,7 +204,7 @@ fn make_target(width: i32, height: i32) -> Option<RenderTexture2D> {
 }
 
 fn play(opts: Options, lite: bool) -> Result<(), String> {
-    let (width, height) = if lite { (480, 360) } else { (640, 480) };
+    let (width, height) = if lite { (480, 360) } else { (1280, 960) };
     let target = make_target(width, height);
     if target.is_none() {
         eprintln!("tribulation: offscreen target unavailable, drawing at screen resolution");
@@ -173,6 +218,12 @@ fn play(opts: Options, lite: bool) -> Result<(), String> {
 
 fn play_loop(opts: Options, target: Option<RenderTexture2D>) -> Result<(), String> {
     let mut scene = Scene::new();
+    let mut recorder = opts
+        .record
+        .as_ref()
+        .map(|p| recording::Recorder::new(p))
+        .transpose()?;
+    let screen_effect = scene::ScreenEffect::new();
     let mut player = Player::default();
     let mut previous = SPAWN;
     let mut input = Input::default();
@@ -197,14 +248,31 @@ fn play_loop(opts: Options, target: Option<RenderTexture2D>) -> Result<(), Strin
         } else if paused && actions.resume {
             paused = false;
         }
-        if !DEVICE && !opts.walkthrough && !unsafe { ffi::IsWindowFocused() } {
+        if !DEVICE
+            && !opts.walkthrough
+            && opts.seconds.is_none()
+            && opts.screenshot.is_none()
+            && !unsafe { ffi::IsWindowFocused() }
+        {
             paused = true;
         }
         stats ^= actions.stats;
         if !paused {
+            if actions.cast
+                || (opts.walkthrough && !opts.review_cycle && steps % 210 == 0)
+                || (opts.review_cycle && (steps == 330 || steps == 480))
+            {
+                player.channel_qi();
+            }
             accumulator += dt;
             let movement = if opts.walkthrough {
-                playback(f64::from(elapsed))
+                if opts.review_cycle {
+                    review_movement(elapsed)
+                } else {
+                    playback(f64::from(elapsed))
+                }
+            } else if opts.screenshot.is_some() {
+                Point::default()
             } else {
                 actions.movement
             };
@@ -248,6 +316,7 @@ fn play_loop(opts: Options, target: Option<RenderTexture2D>) -> Result<(), Strin
                     width: target.texture.width as f32,
                     height: -target.texture.height as f32,
                 };
+                screen_effect.begin(elapsed);
                 ffi::DrawTexturePro(
                     target.texture,
                     source,
@@ -256,6 +325,7 @@ fn play_loop(opts: Options, target: Option<RenderTexture2D>) -> Result<(), Strin
                     0.0,
                     WHITE,
                 );
+                screen_effect.end();
                 (target.texture.width, target.texture.height)
             } else {
                 ffi::ClearBackground(BACKGROUND);
@@ -285,6 +355,9 @@ fn play_loop(opts: Options, target: Option<RenderTexture2D>) -> Result<(), Strin
                 saved = Some(ffi::ExportImage(image, path.as_ptr()));
                 ffi::UnloadImage(image);
             }
+            if let Some(recorder) = &mut recorder {
+                recorder.capture(now)?;
+            }
             ffi::EndDrawing();
         }
         if stop || capture.is_some() {
@@ -305,6 +378,9 @@ fn play_loop(opts: Options, target: Option<RenderTexture2D>) -> Result<(), Strin
             frame_times.len(), percentile(0.50), percentile(0.95), percentile(0.99), width, height, draws, triangles,
             steps, player.pos.x, player.pos.z);
     }
+    if let Some(recorder) = recorder {
+        recorder.finish()?;
+    }
     if opts.screenshot.is_some() && saved != Some(true) {
         return Err("could not export the screenshot".into());
     }
@@ -313,6 +389,34 @@ fn play_loop(opts: Options, target: Option<RenderTexture2D>) -> Result<(), Strin
 
 fn draw_overlay(paused: bool, stats: Option<(u32, u32)>, width: i32, height: i32) {
     unsafe {
+        ffi::DrawRectangleGradientV(
+            0,
+            0,
+            640,
+            57,
+            ffi::Fade(rgb(0x070c0d), 0.7),
+            ffi::Fade(rgb(0x070c0d), 0.0),
+        );
+        ffi::DrawText(c"ASHEN SHRINE".as_ptr(), 24, 17, 13, rgb(0xb7aa87));
+        ffi::DrawText(c"QI SECT".as_ptr(), 24, 34, 9, rgb(0x8d9f95));
+        ffi::DrawLine(24, 51, 117, 51, ffi::Fade(rgb(0x887951), 0.45));
+        if !DEVICE && !paused {
+            ffi::DrawRectangleGradientV(
+                0,
+                440,
+                640,
+                40,
+                ffi::Fade(rgb(0x070c0d), 0.0),
+                ffi::Fade(rgb(0x070c0d), 0.65),
+            );
+            ffi::DrawText(
+                c"WASD / STICK  MOVE    SPACE / A  QI STRIKE    SCROLL  ZOOM".as_ptr(),
+                24,
+                457,
+                10,
+                rgb(0xa7aaa0),
+            );
+        }
         if paused {
             ffi::DrawRectangle(0, 0, 640, 480, ffi::Fade(rgb(0x141417), 0.62));
             ffi::DrawRectangle(195, 190, 250, 93, rgb(0x202127));

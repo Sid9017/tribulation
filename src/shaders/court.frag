@@ -6,6 +6,8 @@ in vec2 lanternLight;
 uniform sampler2D texture0;
 uniform vec3 eye;
 uniform vec4 colDiffuse;
+uniform vec3 heroLight;
+uniform float time;
 
 out vec4 finalColor;
 
@@ -26,8 +28,11 @@ void main() {
     float ripple = 0.76 + 0.24 * sin(ground.x * 12.0 + ground.y * 17.0 + slate * 9.0);
     vec3 base = stone * mix(vec3(0.96, 0.97, 0.99), vec3(0.67, 0.74, 0.80), damp);
     base *= 1.0 + chip * 0.50;
-    vec3 sky = vec3(0.13, 0.19, 0.24) * polish * (0.32 + fresnel * 1.7) * grainMask;
+    vec3 sky = vec3(0.065, 0.10, 0.135) * polish * (0.32 + fresnel * 1.7) * grainMask;
     vec3 amber = vec3(1.0, 0.55, 0.25) * lanternLight.x * (0.05 + 0.20 * slab);
     vec3 glint = vec3(1.0, 0.71, 0.40) * lanternLight.y * slab * (0.26 + 0.48 * damp);
-    finalColor = vec4(base * tint.rgb * colDiffuse.rgb + sky + (amber + glint * ripple) * grainMask, 1.0);
+    float flicker = 0.91 + 0.05 * sin(time * 5.2) + 0.04 * sin(time * 11.7);
+    float qi = pow(max(0.0, 1.0 - distance(ground, heroLight.xz) / 1.9), 2.0);
+    vec3 qiLight = vec3(0.022, 0.074, 0.061) * qi;
+    finalColor = vec4(base * tint.rgb * colDiffuse.rgb + sky + (amber + glint * ripple) * grainMask * flicker + qiLight, 1.0);
 }

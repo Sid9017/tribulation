@@ -1,7 +1,8 @@
 use crate::{
+    character::QiHero,
     game::{
         Player, Point, Rect, ALTAR, BELL, CAMERA_AZIMUTH, COURT, GALLERY, LANTERNS, PARTITION,
-        SPAWN,
+        SPAWN, STELAE,
     },
     mesh::{rgb, set_texture, v, Batch, Builder},
 };
@@ -9,7 +10,7 @@ use raylib_sys::{self as ffi, Camera3D, Color, Material, Shader, Texture2D, Vect
 use std::{f32::consts::TAU, ffi::CString};
 
 const TEXTURES: [&[u8]; 7] = [
-    include_bytes!("../assets/material-0.png"),
+    include_bytes!("../assets/dark-slate.png"),
     include_bytes!("../assets/material-1.png"),
     include_bytes!("../assets/material-2.png"),
     include_bytes!("../assets/material-3.png"),
@@ -28,11 +29,10 @@ pub struct Scene {
     landscape: Batch,
     shadow: Batch,
     glows: Batch,
-    body: Batch,
-    leg: Batch,
-    arm: Batch,
-    sword_arm: Batch,
+    hero: QiHero,
+
     focus: Point,
+    zoom: f32,
 }
 
 impl Scene {
@@ -63,7 +63,6 @@ impl Scene {
             .collect();
         let material = unsafe { ffi::LoadMaterialDefault() };
         let untextured = unsafe { (*material.maps).texture };
-        let [body, leg, arm, sword_arm] = build_hero().map(Builder::upload);
         Self {
             map,
             material,
@@ -82,11 +81,10 @@ impl Scene {
             landscape: build_landscape().upload(),
             shadow: shadow().upload(),
             glows: lantern_glows().upload(),
-            body,
-            leg,
-            arm,
-            sword_arm,
+            hero: QiHero::new(),
+
             focus: SPAWN,
+            zoom: 1.0,
         }
     }
 
@@ -95,17 +93,18 @@ impl Scene {
     }
 
     pub fn draw(&mut self, player: &Player, pos: Point, time: f32) {
+        self.zoom = (self.zoom - unsafe { ffi::GetMouseWheelMove() } * 0.065).clamp(0.70, 1.40);
         let (sin, cos) = CAMERA_AZIMUTH.sin_cos();
-        let target = v(self.focus.x - 2.3, 0.12, self.focus.z - 2.2);
+        let target = v(self.focus.x - 0.6, 0.35, self.focus.z - 0.95);
         let camera = Camera3D {
             target,
             position: v(
-                target.x + 12.4 * sin,
-                target.y + 16.0,
-                target.z + 12.4 * cos,
+                target.x + 10.0 * sin * self.zoom,
+                target.y + 13.0 * self.zoom,
+                target.z + 10.0 * cos * self.zoom,
             ),
             up: v(0.0, 1.0, 0.0),
-            fovy: 42.0,
+            fovy: 35.0,
             projection: ffi::CameraProjection::CAMERA_PERSPECTIVE as i32,
         };
         unsafe {
@@ -116,6 +115,15 @@ impl Scene {
                 .flatten()
             {
                 program.set_eye(camera.position);
+            }
+            if let Some(shader) = &self.cloth_shader {
+                shader.set_float(c"time", time);
+                shader.set_float(c"motion", player.stride);
+                shader.set_float(c"phase", player.gait);
+            }
+            if let Some(shader) = &self.court_shader {
+                shader.set_vec3(c"heroLight", v(pos.x, 0.1, pos.z));
+                shader.set_float(c"time", time);
             }
             for (index, (batch, tex)) in self.map.iter().enumerate() {
                 set_texture(&mut self.material, *tex);
@@ -139,28 +147,8 @@ impl Scene {
                 .draw(self.material, ffi::MatrixTranslate(pos.x, 0.021, pos.z));
             ffi::rlEnableDepthMask();
             let cloth = material_with_shader(self.material, self.cloth_shader.as_ref());
-            let root = ffi::MatrixMultiply(
-                ffi::MatrixRotateY(player.facing),
-                ffi::MatrixTranslate(pos.x, 0.0, pos.z),
-            );
-            let stride = player.gait.sin() * player.stride;
-            let bob = player.gait.cos().abs() * 0.044 * player.stride + time.sin() * 0.011;
-            self.body.draw(
-                cloth,
-                ffi::MatrixMultiply(ffi::MatrixTranslate(0.0, bob, 0.0), root),
-            );
-            for (side, phase, arm) in [(-1.0, stride, &self.arm), (1.0, -stride, &self.sword_arm)] {
-                let limb = |x, y, z, swing| {
-                    let local = ffi::MatrixMultiply(
-                        ffi::MatrixRotateX(swing),
-                        ffi::MatrixTranslate(x, y, z),
-                    );
-                    ffi::MatrixMultiply(local, root)
-                };
-                self.leg
-                    .draw(cloth, limb(side * 0.15, 0.89 + bob, 0.0, phase * 0.58));
-                arm.draw(cloth, limb(side * 0.32, 1.47 + bob, 0.0, -phase * 0.32));
-            }
+            self.hero.draw(cloth, self.material, player, pos, time);
+            self.hero.draw_effects(self.material, player, time);
             ffi::rlDisableDepthMask();
             ffi::BeginBlendMode(ffi::BlendMode::BLEND_ADDITIVE as i32);
             self.glows.draw(self.material, identity);
@@ -176,11 +164,8 @@ impl Scene {
             + self.landscape.triangles()
             + self.shadow.triangles()
             + self.glows.triangles()
-            + self.body.triangles()
-            + 2 * self.leg.triangles()
-            + self.arm.triangles()
-            + self.sword_arm.triangles();
-        (self.map.len() as u32 + 8, triangles)
+            + self.hero.counts().1;
+        (self.map.len() as u32 + 3 + self.hero.counts().0, triangles)
     }
 }
 
@@ -201,6 +186,33 @@ struct SceneShader {
 }
 
 impl SceneShader {
+    fn set_float(&self, name: &std::ffi::CStr, value: f32) {
+        unsafe {
+            let location = ffi::GetShaderLocation(self.program, name.as_ptr());
+            if location >= 0 {
+                ffi::SetShaderValue(
+                    self.program,
+                    location,
+                    (&value as *const f32).cast(),
+                    ffi::ShaderUniformDataType::SHADER_UNIFORM_FLOAT as i32,
+                );
+            }
+        }
+    }
+
+    fn set_vec3(&self, name: &std::ffi::CStr, value: Vector3) {
+        unsafe {
+            let location = ffi::GetShaderLocation(self.program, name.as_ptr());
+            if location >= 0 {
+                ffi::SetShaderValue(
+                    self.program,
+                    location,
+                    (&value as *const Vector3).cast(),
+                    ffi::ShaderUniformDataType::SHADER_UNIFORM_VEC3 as i32,
+                );
+            }
+        }
+    }
     fn load(name: &str, vertex: &str, fragment: &str) -> Option<Self> {
         let version = if unsafe { ffi::rlGetVersion() } == ffi::rlGlVersion::RL_OPENGL_ES_30 as i32
         {
@@ -265,6 +277,29 @@ fn court_shader() -> Option<SceneShader> {
         );
     }
     Some(shader)
+}
+
+pub struct ScreenEffect(Option<SceneShader>);
+
+impl ScreenEffect {
+    pub fn new() -> Self {
+        Self(SceneShader::load(
+            "corner shadows",
+            include_str!("shaders/screen.vert"),
+            include_str!("shaders/screen.frag"),
+        ))
+    }
+    pub fn begin(&self, time: f32) {
+        if let Some(shader) = &self.0 {
+            shader.set_float(c"time", time);
+            unsafe { ffi::BeginShaderMode(shader.program) };
+        }
+    }
+    pub fn end(&self) {
+        if self.0.is_some() {
+            unsafe { ffi::EndShaderMode() };
+        }
+    }
 }
 
 fn rect_block(mesh: &mut Builder, r: Rect, low: f32, high: f32, tint: Color) {
@@ -494,6 +529,7 @@ fn build_court() -> [Builder; 7] {
         );
     }
     build_gate(&mut stone, &mut wood, &mut roof, &mut plaster);
+    build_stelae(&mut stone, &mut bronze);
     bronze.profile(
         v(-9.91, 0.79, 2.31),
         18,
@@ -679,7 +715,7 @@ fn cliff_rocks(rock: &mut Builder) {
 fn build_landscape() -> Builder {
     let mut mesh = Builder::default();
     // Layered falloff on the sheer rock below the terrace, with a muted mountain floor.
-    mesh.horizontal(v(-95.0, -10.1, -95.0), v(95.0, -10.1, 95.0), rgb(0x4b565a));
+    mesh.horizontal(v(-95.0, -10.1, -95.0), v(95.0, -10.1, 95.0), rgb(0x1b2428));
     let mut seed = 8735u32;
     let mut rand = || {
         seed = seed.wrapping_mul(1_664_525).wrapping_add(1_013_904_223);
@@ -736,7 +772,7 @@ fn build_landscape() -> Builder {
             mesh.tri([b, a, c], [(0.0, 0.0); 3], leaf);
         }
     }
-    for _ in 0..245 {
+    for _ in 0..94 {
         let x = -11.8 + rand() * 23.6;
         let z = -10.8 + rand() * 21.6;
         let edge = x.abs() > 9.2 || z.abs() > 8.0;
@@ -745,14 +781,14 @@ fn build_landscape() -> Builder {
         let high = rand() * scale * 0.4;
         let color = [rgb(0x6d4b36), rgb(0x815b43), rgb(0x625746), rgb(0x605d3f)]
             [(rand() * 4.0).min(3.0) as usize];
-        mesh.tri(
-            [
-                v(x, 0.013, z + length),
-                v(x + length, 0.013, z),
-                v(x + 0.007, 0.013 + high, z - length),
+        mesh.profile(
+            v(x, 0.01, z),
+            5,
+            &[
+                (0.0, length, length * 0.62, rgb(0x333b3c)),
+                (0.035 + high, length * 0.68, length * 0.48, rgb(0x5b625c)),
+                (0.052 + high, 0.0, 0.0, color),
             ],
-            [(0.0, 0.0); 3],
-            [color; 3],
         );
     }
     floor_carving(&mut mesh);
@@ -791,7 +827,7 @@ fn maple(mesh: &mut Builder, origin: Vector3) {
         let end = local(x, y, z);
         twig(mesh, a, b, 0.065, bark, bark_light);
         twig(mesh, b, end, 0.04, bark_light, bark);
-        for j in 0..54 {
+        for j in 0..12 {
             let turn = (j * 29 % 57) as f32 * TAU / 57.0;
             let spread = 0.15 + (j * 17 % 31) as f32 * 0.022;
             let center = v(
@@ -800,7 +836,7 @@ fn maple(mesh: &mut Builder, origin: Vector3) {
                 end.z + spread * turn.cos(),
             );
             let r = 0.088 + (j * 13 % 9) as f32 * 0.012;
-            let tint = [rgb(0x734838), rgb(0x8c503a), rgb(0x9e6146), rgb(0x593e32)][(j + i) % 4];
+            let tint = [rgb(0x3b3932), rgb(0x52473a), rgb(0x63513d), rgb(0x302f2b)][(j + i) % 4];
             mesh.tri(
                 [
                     v(center.x - r, center.y, center.z + r),
@@ -892,123 +928,58 @@ fn shadow() -> Builder {
     mesh
 }
 
-fn build_hero() -> [Builder; 4] {
-    let mut body = Builder::default();
-    let mut leg = Builder::default();
-    let mut arm = Builder::default();
-    let mut sword_arm = Builder::default();
-    let robe = rgb(0x43506a);
-    let seam = rgb(0x606980);
-    let sash = rgb(0x9b4a3a);
-    let cape = rgb(0xb8ad93);
-    let skin = rgb(0xac886d);
-    let hair = rgb(0x26252a);
-    let boot = rgb(0x352f31);
-    body.profile(
-        v(0.0, 0.0, 0.0),
-        12,
-        &[
-            (0.61, 0.31, 0.215, seam),
-            (0.68, 0.335, 0.21, robe),
-            (1.02, 0.20, 0.147, robe),
-            (1.10, 0.205, 0.16, sash),
-            (1.19, 0.212, 0.16, sash),
-            (1.47, 0.30, 0.18, robe),
-            (1.57, 0.30, 0.175, cape),
-            (1.66, 0.105, 0.09, cape),
-            (1.71, 0.08, 0.08, skin),
-        ],
-    );
-    body.profile(
-        v(0.0, 0.0, 0.024),
-        12,
-        &[
-            (1.64, 0.069, 0.068, skin),
-            (1.69, 0.101, 0.088, skin),
-            (1.80, 0.115, 0.104, skin),
-            (1.862, 0.109, 0.098, hair),
-            (1.906, 0.069, 0.075, hair),
-            (1.93, 0.0, 0.0, hair),
-        ],
-    );
-    body.profile(
-        v(0.0, 0.0, -0.022),
-        9,
-        &[
-            (1.88, 0.00, 0.00, hair),
-            (1.93, 0.067, 0.076, hair),
-            (1.995, 0.043, 0.040, hair),
-            (2.02, 0.0, 0.0, hair),
-        ],
-    );
-    for side in [-1.0, 1.0] {
-        let hip = v(side * 0.18, 1.13, -0.13);
-        let hem = v(side * 0.24, 0.48 + 0.06 * side, -0.34);
-        let fold = v(side * 0.13, 0.74, -0.285);
-        let outer = v(side * 0.35, 0.59, -0.265);
-        let strip = [hip, hem, fold, outer];
-        for order in [[0, 1, 2], [0, 2, 3], [2, 1, 0], [3, 2, 0]] {
-            body.tri(
-                order.map(|i| strip[i]),
-                [(0.0, 0.0), (0.5, 0.88), (1.0, 1.0)],
-                [robe, rgb(0x343c53), seam],
+fn build_stelae(stone: &mut Builder, bronze: &mut Builder) {
+    for (index, at) in STELAE.into_iter().enumerate() {
+        let p = |x, y, z| v(at.x + x, y, at.z + z);
+        stone.block(p(-0.39, 0.0, -0.36), p(0.39, 0.16, 0.36), rgb(0x777873));
+        stone.profile(
+            p(0.0, 0.12, 0.0),
+            8,
+            &[
+                (0.0, 0.30, 0.27, rgb(0x545d5d)),
+                (0.15, 0.34, 0.28, rgb(0x737973)),
+                (0.28, 0.235, 0.18, rgb(0x646e6c)),
+                (1.84, 0.22, 0.17, rgb(0x596562)),
+                (2.01, 0.28, 0.22, rgb(0x70766b)),
+                (2.18, 0.21, 0.16, rgb(0x747b70)),
+                (2.48, 0.04, 0.04, rgb(0x646e67)),
+                (2.56, 0.0, 0.0, rgb(0x7b8272)),
+            ],
+        );
+        for side in [-1.0, 1.0] {
+            bronze.tube(
+                p(side * 0.25, 0.44, 0.10),
+                p(side * 0.22, 1.93, 0.11),
+                (0.017, 0.011),
+                7,
+                rgb(0x86734f),
+            );
+        }
+        for row in 0..9 {
+            let y = 0.64 + row as f32 * 0.119;
+            let width = if (row + index) % 3 == 0 { 0.084 } else { 0.052 };
+            bronze.tube(
+                p(-width, y, 0.183),
+                p(width, y + 0.017, 0.183),
+                (0.007, 0.007),
+                5,
+                rgb(0x9d8352),
             );
         }
     }
-    let scarf = [
-        v(-0.16, 1.63, -0.11),
-        v(-0.28, 1.43, -0.20),
-        v(-0.13, 1.40, -0.43),
-        v(0.035, 1.51, -0.29),
-    ];
-    body.quad(scarf, (1.0, 1.0), rgb(0xc9c5b1));
-    body.quad(
-        [scarf[3], scarf[2], scarf[1], scarf[0]],
-        (1.0, 1.0),
-        rgb(0x9d9a8a),
-    );
-    leg.profile(
-        v(0.0, 0.0, 0.0),
-        8,
-        &[
-            (-0.885, 0.09, 0.12, boot),
-            (-0.80, 0.104, 0.16, boot),
-            (-0.60, 0.085, 0.078, boot),
-            (-0.48, 0.098, 0.093, seam),
-            (-0.34, 0.104, 0.105, robe),
-            (0.0, 0.14, 0.138, robe),
-            (0.05, 0.0, 0.0, robe),
-        ],
-    );
-    for limb in [&mut arm, &mut sword_arm] {
-        limb.profile(
-            v(0.0, 0.0, 0.0),
+    // Weathered stone ribs give the shrine a funerary silhouette without replacing its Chinese roofline.
+    for side in [-1.0, 1.0] {
+        let x = -1.48 + side * 0.54;
+        stone.profile(
+            v(x, 0.58, -3.94),
             8,
             &[
-                (-0.61, 0.041, 0.043, skin),
-                (-0.53, 0.069, 0.064, skin),
-                (-0.45, 0.084, 0.073, seam),
-                (-0.34, 0.085, 0.080, robe),
-                (-0.18, 0.114, 0.111, robe),
-                (0.036, 0.12, 0.112, cape),
-                (0.10, 0.0, 0.0, cape),
+                (0.0, 0.16, 0.15, rgb(0x68726d)),
+                (0.9, 0.14, 0.14, rgb(0x7c8477)),
+                (1.5, 0.10, 0.11, rgb(0x778071)),
+                (1.75, 0.02, 0.02, rgb(0x8e9381)),
             ],
         );
+        bronze.torus(v(x, 1.72, -3.74), 0.098, 0.012, 18, rgb(0x8c774b));
     }
-    sword_arm.block(
-        v(-0.025, -0.555, -0.105),
-        v(0.025, -0.51, 0.28),
-        rgb(0x615445),
-    );
-    sword_arm.block(
-        v(-0.11, -0.565, 0.055),
-        v(0.11, -0.505, 0.116),
-        rgb(0x918674),
-    );
-    sword_arm.block(
-        v(-0.044, -0.547, -0.64),
-        v(0.044, -0.527, 0.062),
-        rgb(0xa1b0b7),
-    );
-    [body, leg, arm, sword_arm]
 }

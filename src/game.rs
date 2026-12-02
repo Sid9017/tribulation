@@ -68,6 +68,13 @@ pub const LANTERNS: [Point; 5] = [
     Point::new(-7.4, -9.45),
 ];
 
+pub const STELAE: [Point; 4] = [
+    Point::new(-9.9, -8.8),
+    Point::new(9.5, 8.3),
+    Point::new(-10.0, 7.2),
+    Point::new(9.9, -5.1),
+];
+
 pub fn walkable(p: Point) -> bool {
     let r = PLAYER_RADIUS;
     p.x >= COURT.left + r
@@ -80,6 +87,9 @@ pub fn walkable(p: Point) -> bool {
         && !LANTERNS
             .iter()
             .any(|lamp| (p.x - lamp.x).hypot(p.z - lamp.z) < r + 0.24)
+        && !STELAE
+            .iter()
+            .any(|stone| (p.x - stone.x).hypot(p.z - stone.z) < r + 0.40)
 }
 
 pub fn screen_to_world(stick: Point) -> Point {
@@ -95,28 +105,81 @@ pub struct Player {
     pub facing: f32,
     pub gait: f32,
     pub stride: f32,
+    pub cast: f32,
+    pub skill_time: Option<f32>,
+    pub bolts: Vec<QiBolt>,
+}
+
+pub struct QiBolt {
+    pub pos: Point,
+    pub direction: Point,
+    pub age: f32,
 }
 
 impl Default for Player {
     fn default() -> Self {
         Self {
             pos: SPAWN,
-            facing: -2.1,
+            facing: 0.53,
             gait: 0.0,
             stride: 0.0,
+            cast: 0.0,
+            skill_time: None,
+            bolts: Vec::new(),
         }
     }
 }
 
 impl Player {
+    pub fn channel_qi(&mut self) {
+        if self.skill_time.is_none() {
+            self.skill_time = Some(0.0);
+        }
+    }
+
     pub fn step(&mut self, stick: Point) {
+        if let Some(time) = self.skill_time {
+            let next = time + STEP;
+            if time < crate::animation::SKILL_EMIT && next >= crate::animation::SKILL_EMIT {
+                let direction = Point::new(self.facing.sin(), self.facing.cos());
+                self.bolts.push(QiBolt {
+                    pos: Point::new(
+                        self.pos.x + direction.x * 0.82,
+                        self.pos.z + direction.z * 0.82,
+                    ),
+                    direction,
+                    age: 0.0,
+                });
+            }
+            self.cast = if next < crate::animation::SKILL_RELEASE {
+                next / crate::animation::SKILL_RELEASE
+            } else {
+                1.0 - (next - crate::animation::SKILL_RELEASE)
+                    / (crate::animation::SKILL_DURATION - crate::animation::SKILL_RELEASE)
+            };
+            self.skill_time = if next < crate::animation::SKILL_DURATION {
+                Some(next)
+            } else {
+                None
+            };
+        } else {
+            self.cast = 0.0;
+        }
+        for bolt in &mut self.bolts {
+            bolt.pos.x += bolt.direction.x * 6.5 * STEP;
+            bolt.pos.z += bolt.direction.z * 6.5 * STEP;
+            bolt.age += STEP;
+        }
+        self.bolts
+            .retain(|bolt| bolt.age < 1.35 && walkable(bolt.pos));
         let dir = screen_to_world(stick);
+        let movement_scale = if self.skill_time.is_some() { 0.0 } else { 1.0 };
         let old = self.pos;
-        let next_x = Point::new(old.x + dir.x * SPEED * STEP, old.z);
+        let next_x = Point::new(old.x + dir.x * SPEED * STEP * movement_scale, old.z);
         if walkable(next_x) {
             self.pos = next_x;
         }
-        let next_z = Point::new(self.pos.x, old.z + dir.z * SPEED * STEP);
+        let next_z = Point::new(self.pos.x, old.z + dir.z * SPEED * STEP * movement_scale);
         if walkable(next_z) {
             self.pos = next_z;
         }
@@ -126,14 +189,49 @@ impl Player {
             self.facing += turn.clamp(-0.27, 0.27);
         }
         let distance = Point::new(self.pos.x - old.x, self.pos.z - old.z).length();
-        self.gait = (self.gait + distance * 4.7).rem_euclid(TAU);
         self.stride += ((distance / (SPEED * STEP)).min(1.0) - self.stride) * 0.23;
+        let step_amplitude = 0.20 + 0.25 * self.stride;
+        self.gait =
+            (self.gait + distance * std::f32::consts::PI / (2.0 * step_amplitude)).rem_euclid(TAU);
     }
 }
 
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn analog_headings_are_continuous_around_a_full_turn() {
+        for sample in 0..72 {
+            let angle = sample as f32 / 72.0 * TAU;
+            let stick = Point::new(angle.sin(), angle.cos());
+            let expected = screen_to_world(stick);
+            let expected = expected.x.atan2(expected.z);
+            let mut player = Player::default();
+            for _ in 0..40 {
+                player.pos = SPAWN;
+                player.step(stick);
+            }
+            let error = (player.facing - expected + TAU * 0.5).rem_euclid(TAU) - TAU * 0.5;
+            assert!(error.abs() < 0.01, "heading {sample} was quantized");
+        }
+    }
+
+    #[test]
+    fn an_active_skill_does_not_restart_or_emit_extra_projectiles() {
+        let mut player = Player::default();
+        player.channel_qi();
+        for _ in 0..45 {
+            player.channel_qi();
+            player.step(Point::default());
+        }
+        assert!(player.skill_time.unwrap() > 0.70);
+        assert_eq!(player.bolts.len(), 1);
+        for _ in 0..20 {
+            player.step(Point::default());
+        }
+        assert!(player.skill_time.is_none());
+    }
 
     #[test]
     fn input_is_screen_relative() {

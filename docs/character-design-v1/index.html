@@ -1,0 +1,37 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="color-scheme" content="light">
+  <title>天劫 · 三宗角色设计</title>
+  <link rel="stylesheet" href="preview.css">
+  <script defer src="data.js"></script>
+  <script defer src="preview.js"></script>
+</head>
+<body data-background="night" data-gender="all" data-view="both">
+  <header class="masthead">
+    <a class="wordmark" href="#top" aria-label="天劫角色设计首页"><span class="seal" aria-hidden="true">劫</span><span>天劫<small>TRIBULATION</small></span></a>
+    <span class="edition">角色设定 <span>第一稿 · 2026.12</span></span>
+  </header>
+  <main id="top">
+    <section class="intro">
+      <div><p class="eyebrow">CHARACTER EXPLORATION / 01</p><h1>三宗，六位修行者。</h1><p class="lede">剑宗修锋，力宗炼体，气宗御息。每宗男女两版，同一套职业标志，分别呈现为战斗立绘与正常比例的俯视角 Sprite。</p></div>
+      <div class="edition-note"><span class="status-dot"></span>静态外观初稿<small>点击人物可查看原图<br>下方可比较掌机尺寸</small></div>
+    </section>
+    <section class="toolbar" aria-label="预览选项">
+      <div class="control"><span class="control-label">形象</span><div class="segmented" role="group" aria-label="选择性别"><button class="selected" aria-pressed="true" data-gender-choice="all">男女对照</button><button aria-pressed="false" data-gender-choice="male">男版</button><button aria-pressed="false" data-gender-choice="female">女版</button></div></div>
+      <div class="control"><span class="control-label">查看</span><div class="segmented" role="group" aria-label="选择素材类型"><button class="selected" aria-pressed="true" data-view-choice="both">大小对照</button><button aria-pressed="false" data-view-choice="large">大立绘</button><button aria-pressed="false" data-view-choice="small">小 Sprite</button></div></div>
+      <div class="control background-control"><span class="control-label">底色</span><div class="swatches" role="group" aria-label="选择背景"><button class="swatch night selected" aria-pressed="true" data-background-choice="night" aria-label="夜色背景" title="夜色"></button><button class="swatch paper" aria-pressed="false" data-background-choice="paper" aria-label="纸白背景" title="纸白"></button><button class="swatch checker" aria-pressed="false" data-background-choice="checker" aria-label="透明棋盘背景" title="透明棋盘"></button></div></div>
+    </section>
+    <div id="classes" class="classes" aria-label="三宗角色"></div>
+    <section class="handheld-section" aria-labelledby="handheld-title">
+      <div class="section-copy"><p class="eyebrow">HANDHELD READABILITY</p><h2 id="handheld-title">放到小屏幕里，再看一眼。</h2><p>同屏比较六个小 Sprite。调整画布尺寸，检查发式、武器和服装色块是否仍然清楚。</p><label class="size-control" for="sprite-size">Sprite 画布高度 <output id="sprite-size-value" for="sprite-size">80 px</output><input id="sprite-size" type="range" min="48" max="128" step="16" value="80"><span class="range-labels"><span>48 px</span><span>128 px</span></span></label><label class="toggle"><input type="checkbox" id="silhouette-toggle"><span>只看剪影</span></label><p class="caption">480 × 360 场景比例，按页面实际像素显示。用于静态辨识度比较，尚未接入游戏中的 3D 模型或动画。</p></div>
+      <div class="handheld"><div class="hardware-top"><span>GIZLET</span><span class="power-led"></span></div><div class="screen-fit"><div class="game-screen"><div class="screen-heading"><span>天劫 / 三宗试衣</span><span id="screen-size">80 PX</span></div><div id="screen-characters" class="screen-characters"></div><div class="screen-caption">剑宗 · 锋　　力宗 · 势　　气宗 · 息</div></div></div><div class="hardware-bottom"><span>R36S · 4:3</span><span>CHARACTER PREVIEW</span></div></div>
+    </section>
+    <section class="design-notes" aria-labelledby="design-title"><div><p class="eyebrow">DESIGN NOTES</p><h2 id="design-title">共用门派标志，保留男女差异。</h2></div><div class="notes-grid"><p><b>先读轮廓</b>剑宗收紧腰线与斜向剑锋；力宗突出双拳与宽肩；气宗以宽袖、玉环和弧形气流展开轮廓。</p><p><b>大小形象对应</b>立绘保留材质与衣纹，小 Sprite 保持正常成人比例，切换到俯视镜头并减去细碎装饰，保留发式、主色和标志武器。</p><p><b>男女同职业</b>通过脸型、发式、体态与剪裁区分，不改变同宗的武器和定位。力宗女版同样保留强健体格。</p></div></section>
+    <footer><span>12 张原创生成图 · 三职业 × 男女 × 大小形象</span><div><a href="manifest.json" target="_blank" rel="noopener">素材清单</a><a href="prompts.json" target="_blank" rel="noopener">生成提示词</a><a href="contact-sheet.html">完整对照</a></div></footer>
+  </main>
+  <dialog id="lightbox"><div class="lightbox-header"><div><h2 id="lightbox-title"></h2><p id="lightbox-subtitle"></p></div><button class="close" id="close-lightbox" aria-label="关闭原图">✕</button></div><div class="lightbox-image"><img id="lightbox-image" alt=""></div><div class="lightbox-footer"><a id="download-original" download>下载原图 PNG ↗</a><button id="export-sprite">导出 96 × 96 Sprite</button><span id="export-status" aria-live="polite"></span></div></dialog>
+</body>
+</html>

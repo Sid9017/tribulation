@@ -51,9 +51,9 @@ impl Builder {
         for ((p, uv), color) in points.into_iter().zip(uv).zip(colors) {
             let color = if self.court_light {
                 let mut light = [
-                    0.72 + direction * 0.43,
-                    0.75 + direction * 0.42,
-                    0.80 + direction * 0.39,
+                    0.39 + direction * 0.38,
+                    0.43 + direction * 0.37,
+                    0.49 + direction * 0.36,
                 ];
                 for lamp in LANTERNS {
                     let energy = (1.0
@@ -143,6 +143,77 @@ impl Builder {
                     [a, c, d],
                     [(u0, y0), (u1, y1), (u0, y1)],
                     [tone(lo.3, k), tone(hi.3, k), tone(hi.3, k)],
+                );
+            }
+        }
+    }
+
+    pub fn tube(
+        &mut self,
+        from: Vector3,
+        to: Vector3,
+        radii: (f32, f32),
+        sides: usize,
+        color: Color,
+    ) {
+        let axis = unsafe { ffi::Vector3Normalize(ffi::Vector3Subtract(to, from)) };
+        let reference = if axis.y.abs() > 0.9 {
+            v(0.0, 0.0, 1.0)
+        } else {
+            v(0.0, 1.0, 0.0)
+        };
+        let u = unsafe { ffi::Vector3Normalize(ffi::Vector3CrossProduct(axis, reference)) };
+        let w = unsafe { ffi::Vector3CrossProduct(axis, u) };
+        let point = |center: Vector3, radius: f32, i: usize| {
+            let (s, c) = (i as f32 * TAU / sides as f32).sin_cos();
+            v(
+                center.x + radius * (u.x * c + w.x * s),
+                center.y + radius * (u.y * c + w.y * s),
+                center.z + radius * (u.z * c + w.z * s),
+            )
+        };
+        for i in 0..sides {
+            self.quad(
+                [
+                    point(from, radii.0, i),
+                    point(from, radii.0, i + 1),
+                    point(to, radii.1, i + 1),
+                    point(to, radii.1, i),
+                ],
+                (1.0, 1.0),
+                color,
+            );
+        }
+    }
+
+    pub fn torus(
+        &mut self,
+        center: Vector3,
+        radius: f32,
+        thickness: f32,
+        slices: usize,
+        color: Color,
+    ) {
+        let point = |i: usize, j: usize| {
+            let (s, c) = (i as f32 * TAU / slices as f32).sin_cos();
+            let (t, r) = (j as f32 * TAU / 6.0).sin_cos();
+            v(
+                center.x + c * (radius + thickness * r),
+                center.y + s * (radius + thickness * r),
+                center.z + thickness * t,
+            )
+        };
+        for i in 0..slices {
+            for j in 0..6 {
+                self.quad(
+                    [
+                        point(i, j),
+                        point(i + 1, j),
+                        point(i + 1, j + 1),
+                        point(i, j + 1),
+                    ],
+                    (1.0, 1.0),
+                    color,
                 );
             }
         }

@@ -38,6 +38,7 @@ pub struct Actions {
     pub pause: bool,
     pub resume: bool,
     pub stats: bool,
+    pub cast: bool,
 }
 
 impl Input {
@@ -51,7 +52,7 @@ impl Input {
                 key(Key::KEY_S) || key(Key::KEY_DOWN),
             ],
             start: key(Key::KEY_ESCAPE),
-            a: key(Key::KEY_ENTER),
+            a: key(Key::KEY_ENTER) || key(Key::KEY_SPACE),
             b: key(Key::KEY_BACKSPACE),
             select: key(Key::KEY_F3),
             ..RawInput::default()
@@ -93,6 +94,7 @@ impl Input {
             pause: raw.start && !self.last.start,
             resume: (raw.a && !self.last.a) || (raw.b && !self.last.b),
             stats: raw.select && !self.last.select,
+            cast: raw.a && !self.last.a,
         };
         self.last = raw;
         actions
